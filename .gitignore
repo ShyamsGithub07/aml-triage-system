@@ -1,0 +1,28 @@
+# Environment secrets - NEVER commit this
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Data files (too large for git)
+data/raw/*.csv
+data/raw/*.parquet
+data/processed/*.parquet
+
+# ML model artifacts
+ml/models/*.pkl
+ml/models/*.joblib
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/

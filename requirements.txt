@@ -1,0 +1,31 @@
+# ── Database ──────────────────────────────────────────────
+psycopg2-binary==2.9.9          # PostgreSQL driver
+sqlalchemy==2.0.36              # ORM / query builder
+
+# ── Data Processing ───────────────────────────────────────
+pandas==2.3.3                   # already installed, pinned for CI
+numpy==2.2.6                    # array operations
+pyarrow==17.0.0                 # parquet file support
+
+# ── Machine Learning ──────────────────────────────────────
+scikit-learn==1.8.0             # already installed, pinned for CI
+networkx==3.6.1                 # already installed, graph engine
+
+# ── LLM / Ollama ──────────────────────────────────────────
+ollama==0.6.2                   # Python SDK to call local Ollama
+
+# ── API ───────────────────────────────────────────────────
+fastapi==0.139.0                # already installed, pinned for CI
+uvicorn==0.50.0                 # already installed, ASGI server
+httpx==0.28.1                   # already installed, async HTTP client
+pydantic==2.10.6                # request/response validation
+
+# ── Environment / Config ──────────────────────────────────
+python-dotenv==1.0.1            # load .env secrets
+
+# ── Security / GDPR ───────────────────────────────────────
+cryptography==44.0.0            # SHA-256 pseudonymization
+
+# ── Testing ───────────────────────────────────────────────
+pytest==8.3.4                   # test runner for CI/CD
+pytest-asyncio==0.24.0          # async test support for FastAPI
