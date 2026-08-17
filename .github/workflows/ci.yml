@@ -1,0 +1,89 @@
+# ── CI Pipeline — Runs on every push and pull request ─────────────
+# What it does:
+#   1. Spins up a fresh Ubuntu machine
+#   2. Installs Python 3.12
+#   3. Installs all dependencies
+#   4. Spins up a PostgreSQL service
+#   5. Runs all pytest tests
+#   6. If all pass → CI is green ✅
+#
+# Triggered by: push to any branch, pull request to main
+
+name: CI — Test & Validate
+
+on:
+  push:
+    branches: ["**"]           # every branch
+  pull_request:
+    branches: ["main"]         # PRs targeting main
+
+jobs:
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+
+    # PostgreSQL service container — spins up alongside the job
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB:       aml_db
+          POSTGRES_USER:     aml_user
+          POSTGRES_PASSWORD: changeme
+        ports:
+          - 5432:5432
+        # Wait until PostgreSQL is ready before running tests
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      # Step 1 — Check out the code
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Step 2 — Set up Python 3.12
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"          # cache pip packages for faster runs
+
+      # Step 3 — Install dependencies
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # Step 4 — Set up environment variables
+      - name: Create .env file
+        run: |
+          echo "DB_HOST=localhost" >> .env
+          echo "DB_PORT=5432"      >> .env
+          echo "DB_NAME=aml_db"    >> .env
+          echo "DB_USER=aml_user"  >> .env
+          echo "DB_PASSWORD=changeme" >> .env
+          echo "PSEUDO_SALT=test_salt_for_ci_only_32chars" >> .env
+          echo "OLLAMA_HOST=http://localhost:11434" >> .env
+          echo "OLLAMA_MODEL=llama3" >> .env
+
+      # Step 5 — Run tests
+      - name: Run pytest
+        run: |
+          python -m pytest tests/ -v --tb=short
+        env:
+          DB_HOST:       localhost
+          DB_PORT:       5432
+          DB_NAME:       aml_db
+          DB_USER:       aml_user
+          DB_PASSWORD:   changeme
+          PSEUDO_SALT:   test_salt_for_ci_only_32chars
+
+      # Step 6 — Validate API syntax
+      - name: Validate API imports
+        run: |
+          python -c "from api.main import app; print('API import OK')"
+          python -c "from api.models import AlertStatus; print('Models OK')"
+          python -c "from privacy.pseudonymizer import pseudonymize_id; print('Privacy OK')"

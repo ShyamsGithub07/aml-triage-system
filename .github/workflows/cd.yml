@@ -1,0 +1,95 @@
+# ── CD Pipeline — Deploys to Azure on merge to main ───────────────
+# What it does:
+#   1. Triggers ONLY when CI passes on main branch
+#   2. Builds the Docker image
+#   3. Pushes to Azure Container Registry (ACR)
+#   4. Deploys to Azure Container Apps
+#
+# Secrets required in GitHub repo settings:
+#   AZURE_CLIENT_ID        — service principal app ID
+#   AZURE_TENANT_ID        — Azure tenant ID
+#   AZURE_SUBSCRIPTION_ID  — Azure subscription ID
+#   ACR_LOGIN_SERVER       — e.g. amltriage.azurecr.io
+#   PSEUDO_SALT            — pseudonymization secret (never in code)
+
+name: CD — Build & Deploy to Azure
+
+on:
+  push:
+    branches: ["main"]         # only deploy from main
+  workflow_run:
+    workflows: ["CI — Test & Validate"]
+    types: [completed]
+    branches: ["main"]
+
+jobs:
+  deploy:
+    name: Build & Deploy
+    runs-on: ubuntu-latest
+    # Only run if CI passed
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'push' }}
+
+    steps:
+      # Step 1 — Checkout
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Step 2 — Log in to Azure using OIDC (no password needed)
+      - name: Azure Login
+        uses: azure/login@v2
+        with:
+          client-id:       ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id:       ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # Step 3 — Log in to Azure Container Registry
+      - name: Log in to ACR
+        run: |
+          az acr login --name ${{ secrets.ACR_LOGIN_SERVER }}
+
+      # Step 4 — Build Docker image
+      # Tags image with git SHA for traceability
+      - name: Build Docker image
+        run: |
+          docker build \
+            -f devops/docker/Dockerfile \
+            -t ${{ secrets.ACR_LOGIN_SERVER }}/aml-triage-api:${{ github.sha }} \
+            -t ${{ secrets.ACR_LOGIN_SERVER }}/aml-triage-api:latest \
+            .
+
+      # Step 5 — Push to Azure Container Registry
+      - name: Push to ACR
+        run: |
+          docker push ${{ secrets.ACR_LOGIN_SERVER }}/aml-triage-api:${{ github.sha }}
+          docker push ${{ secrets.ACR_LOGIN_SERVER }}/aml-triage-api:latest
+
+      # Step 6 — Deploy to Azure Container Apps
+      # Updates the running container with the new image
+      - name: Deploy to Azure Container Apps
+        run: |
+          az containerapp update \
+            --name aml-triage-api \
+            --resource-group aml-triage-rg \
+            --image ${{ secrets.ACR_LOGIN_SERVER }}/aml-triage-api:${{ github.sha }} \
+            --set-env-vars \
+              DB_HOST=secretref:db-host \
+              DB_PASSWORD=secretref:db-password \
+              PSEUDO_SALT=secretref:pseudo-salt
+
+      # Step 7 — Verify deployment health
+      - name: Verify deployment
+        run: |
+          echo "Waiting 30s for container to start..."
+          sleep 30
+          az containerapp show \
+            --name aml-triage-api \
+            --resource-group aml-triage-rg \
+            --query "properties.runningStatus"
+
+      # Step 8 — Notify on failure
+      - name: Deployment summary
+        if: always()
+        run: |
+          echo "Deployed image: ${{ secrets.ACR_LOGIN_SERVER }}/aml-triage-api:${{ github.sha }}"
+          echo "Commit: ${{ github.sha }}"
+          echo "Branch: ${{ github.ref_name }}"

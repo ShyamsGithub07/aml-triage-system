@@ -1,0 +1,117 @@
+# ── AML Triage System — Docker Compose ───────────────────────────
+# Runs 4 services together:
+#   1. fastapi_app   — REST API (port 8000)
+#   2. dashboard     — Plotly Dash UI (port 8050)
+#   3. postgres_db   — PostgreSQL database (port 5432)
+#   4. ollama        — Local LLM server (port 11434)
+#
+# Run: docker-compose up --build
+# Stop: docker-compose down
+
+version: "3.9"
+
+services:
+
+  # ── PostgreSQL Database ───────────────────────────────────────
+  postgres_db:
+    image: postgres:16-alpine
+    container_name: aml_postgres
+    environment:
+      POSTGRES_DB:       aml_db
+      POSTGRES_USER:     aml_user
+      POSTGRES_PASSWORD: changeme
+    ports:
+      - "5432:5432"
+    volumes:
+      # Persist data across container restarts
+      - postgres_data:/var/lib/postgresql/data
+      # Run schema on first startup
+      - ../../sql/schema/001_create_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+      - ../../sql/indexes/002_create_indexes.sql:/docker-entrypoint-initdb.d/02_indexes.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aml_user -d aml_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - aml_network
+
+  # ── Ollama Local LLM ──────────────────────────────────────────
+  ollama:
+    image: ollama/ollama:latest
+    container_name: aml_ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    networks:
+      - aml_network
+    # Pull llama3 on startup if not already downloaded
+    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 5 && ollama pull llama3 && wait"]
+
+  # ── FastAPI Application ───────────────────────────────────────
+  fastapi_app:
+    build:
+      context: ../..
+      dockerfile: devops/docker/Dockerfile
+    container_name: aml_api
+    command: >
+      uvicorn api.main:app
+      --host 0.0.0.0
+      --port 8000
+      --workers 2
+    ports:
+      - "8000:8000"
+    environment:
+      DB_HOST:       postgres_db
+      DB_PORT:       5432
+      DB_NAME:       aml_db
+      DB_USER:       aml_user
+      DB_PASSWORD:   changeme
+      OLLAMA_HOST:   http://ollama:11434
+      OLLAMA_MODEL:  llama3
+      PSEUDO_SALT:   ${PSEUDO_SALT}
+    depends_on:
+      postgres_db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - aml_network
+
+  # ── Plotly Dash Dashboard ─────────────────────────────────────
+  dashboard:
+    build:
+      context: ../..
+      dockerfile: devops/docker/Dockerfile
+    container_name: aml_dashboard
+    command: python dashboard/app.py
+    ports:
+      - "8050:8050"
+    environment:
+      DB_HOST:     postgres_db
+      DB_PORT:     5432
+      DB_NAME:     aml_db
+      DB_USER:     aml_user
+      DB_PASSWORD: changeme
+    depends_on:
+      postgres_db:
+        condition: service_healthy
+      fastapi_app:
+        condition: service_healthy
+    networks:
+      - aml_network
+
+# ── Volumes ───────────────────────────────────────────────────────
+volumes:
+  postgres_data:
+  ollama_models:
+
+# ── Networks ──────────────────────────────────────────────────────
+networks:
+  aml_network:
+    driver: bridge
