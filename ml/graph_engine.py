@@ -59,7 +59,7 @@ except ImportError:
 
 # ── Paths ─────────────────────────────────────────────────────────
 BASE_DIR        = Path(__file__).parent.parent
-DATA_FILE       = BASE_DIR / "data" / "processed" / "transactions_pseudonymized.parquet"
+DATA_FILE       = BASE_DIR / "data" / "processed" / "transactions_sample.parquet"
 GRAPH_SCORES    = BASE_DIR / "data" / "processed" / "graph_scores.parquet"
 
 # ── Thresholds ────────────────────────────────────────────────────
@@ -93,6 +93,9 @@ class GraphEngine:
         self.df = pd.read_parquet(data_path)
         self.G  = nx.DiGraph()   # Directed graph — direction matters
         print(f"[GraphEngine] Loaded {len(self.df):,} transactions")
+        # Normalise column name
+        if "Timestamp" in self.df.columns and "txn_timestamp" not in self.df.columns:
+            self.df = self.df.rename(columns={"Timestamp": "txn_timestamp"})
 
 
     def build_graph(self) -> None:

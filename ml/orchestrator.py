@@ -34,7 +34,7 @@ from ml.llm_narrator import LLMNarrator
 
 # ── Paths ────────────────────────────────────────────────────────────
 BASE_DIR      = Path(__file__).parent.parent
-DATA_FILE     = BASE_DIR / "data" / "processed" / "transactions_pseudonymized.parquet"
+DATA_FILE     = BASE_DIR / "data" / "processed" / "transactions_sample.parquet"
 ALERTS_FILE   = BASE_DIR / "data" / "processed" / "alerts.parquet"
 
 # ── Scoring weights ───────────────────────────────────────────────────
@@ -216,18 +216,25 @@ def run_detection_pipeline(generate_narratives: bool = True) -> pd.DataFrame:
     # Step 6 — Apply threshold
     alerts = _apply_threshold(combined)
 
-    # Step 7 — LLM Narratives
+    # Step 7 — Narratives (fallback only in non-LLM mode)
     if generate_narratives:
         narrator = LLMNarrator()
         alerts = narrator.batch_generate(alerts, max_alerts=500)
     else:
-        alerts["llm_narrative"] = alerts.apply(
-            lambda row: LLMNarrator.__new__(LLMNarrator)
-                        .__class__.fallback_narrative.__func__(
-                            LLMNarrator.__new__(LLMNarrator), row.to_dict()
-                        ),
-            axis=1
-        )
+        # Use simple template fallback without instantiating LLM
+        def _fallback(row):
+            rules = row.get("rule_flags", [])
+            if not isinstance(rules, list):
+                rules = []
+            rule_text = ", ".join(rules) if rules else "anomalous pattern"
+            return (
+                f"Transaction flagged for: {rule_text}. "
+                f"Risk scores — anomaly: {row.get('anomaly_score', 0):.3f}, "
+                f"graph: {row.get('graph_score', 0):.3f}, "
+                f"combined: {row.get('combined_score', 0):.3f}. "
+                f"Recommend investigator review."
+            )
+        alerts["llm_narrative"] = alerts.apply(_fallback, axis=1)
 
     # Step 8 — Save
     _save_alerts(alerts)

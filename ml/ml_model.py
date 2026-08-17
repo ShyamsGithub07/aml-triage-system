@@ -50,7 +50,7 @@ from sklearn.preprocessing import LabelEncoder
 
 # ── Paths ───────────────────────────────────────────────────────────
 BASE_DIR    = Path(__file__).parent.parent
-DATA_FILE   = BASE_DIR / "data" / "processed" / "transactions_pseudonymized.parquet"
+DATA_FILE   = BASE_DIR / "data" / "processed" / "transactions_sample.parquet"
 MODEL_DIR   = BASE_DIR / "ml" / "models"
 MODEL_DIR.mkdir(parents=True, exist_ok=True)
 MODEL_FILE  = MODEL_DIR / "isolation_forest.joblib"
@@ -80,6 +80,9 @@ class AMLModel:
         self.df = pd.read_parquet(data_path)
         self.model = None
         print(f"[AMLModel] Loaded {len(self.df):,} transactions")
+        # Normalise column name
+        if "Timestamp" in self.df.columns and "txn_timestamp" not in self.df.columns:
+            self.df = self.df.rename(columns={"Timestamp": "txn_timestamp"})
 
 
     def build_features(self) -> pd.DataFrame:
