@@ -1,6 +1,6 @@
 # AML Transaction Monitoring & Alert Triage System
 
-![CI](https://github.com/YOUR_GITHUB_USERNAME/aml-triage-system/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/ShyamsGithub07/aml-triage-system/actions/workflows/ci.yml/badge.svg)
 ![Python](https://img.shields.io/badge/Python-3.12-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.139-green)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-blue)
@@ -74,7 +74,7 @@ aml-triage-system/
 
 ```bash
 # 1. Clone
-git clone https://github.com/YOUR_GITHUB_USERNAME/aml-triage-system
+git clone https://github.com/ShyamsGithub07/aml-triage-system
 cd aml-triage-system
 
 # 2. Create virtual environment
