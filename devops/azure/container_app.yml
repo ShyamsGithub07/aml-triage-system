@@ -1,0 +1,100 @@
+# ── Azure Container Apps — Deployment Configuration ───────────────
+# This file defines how the AML Triage API runs on Azure.
+#
+# Deploy with:
+#   az containerapp create --yaml devops/azure/container_app.yml
+#
+# Prerequisites:
+#   az login
+#   az account set --subscription <your-subscription-id>
+#   az group create --name aml-triage-rg --location uksouth
+#   az containerapp env create --name aml-env --resource-group aml-triage-rg --location uksouth
+
+name: aml-triage-api
+type: Microsoft.App/containerApps
+location: uksouth
+
+properties:
+  managedEnvironmentId: /subscriptions/{SUBSCRIPTION_ID}/resourceGroups/aml-triage-rg/providers/Microsoft.App/managedEnvironments/aml-env
+
+  configuration:
+    # ── Ingress (public HTTPS endpoint) ───────────────────────────
+    ingress:
+      external: true
+      targetPort: 8000
+      transport: http
+      allowInsecure: false
+
+    # ── Container Registry ────────────────────────────────────────
+    registries:
+      - server: amltriage.azurecr.io
+        identity: system
+
+    # ── Scaling ───────────────────────────────────────────────────
+    # Scales between 1 and 3 replicas based on HTTP traffic
+    # Min 1 ensures the API is always available
+    scale:
+      minReplicas: 1
+      maxReplicas: 3
+      rules:
+        - name: http-scaling
+          http:
+            metadata:
+              concurrentRequests: "20"
+
+  template:
+    containers:
+      - name: aml-triage-api
+        image: amltriage.azurecr.io/aml-triage-api:latest
+
+        # ── Resource limits ───────────────────────────────────────
+        resources:
+          cpu:    0.5
+          memory: 1Gi
+
+        # ── Environment variables ─────────────────────────────────
+        # Sensitive values reference Azure Key Vault secrets
+        # Non-sensitive values are set directly
+        env:
+          - name:  API_HOST
+            value: "0.0.0.0"
+          - name:  API_PORT
+            value: "8000"
+          - name:  DB_HOST
+            secretRef: db-host
+          - name:  DB_PORT
+            value: "5432"
+          - name:  DB_NAME
+            value: aml_db
+          - name:  DB_USER
+            secretRef: db-user
+          - name:  DB_PASSWORD
+            secretRef: db-password
+          - name:  PSEUDO_SALT
+            secretRef: pseudo-salt
+          - name:  OLLAMA_HOST
+            value: "http://ollama:11434"
+          - name:  OLLAMA_MODEL
+            value: llama3
+
+        # ── Health probes ─────────────────────────────────────────
+        probes:
+          # Liveness: restart container if it stops responding
+          - type: liveness
+            httpGet:
+              path:   /api/v1/health
+              port:   8000
+              scheme: HTTP
+            initialDelaySeconds: 15
+            periodSeconds:       30
+            failureThreshold:    3
+
+          # Readiness: only send traffic when ready
+          - type: readiness
+            httpGet:
+              path:   /api/v1/health
+              port:   8000
+              scheme: HTTP
+            initialDelaySeconds: 10
+            periodSeconds:       10
+            failureThreshold:    3

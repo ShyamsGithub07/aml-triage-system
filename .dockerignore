@@ -1,0 +1,38 @@
+# Never include these in the Docker image
+
+# Secrets
+.env
+
+# Virtual environment (pip install runs inside container)
+.venv/
+venv/
+
+# Large raw data files (only processed parquet goes in)
+data/raw/
+
+# Git history
+.git/
+.github/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Dev tools
+.vscode/
+.idea/
+*.DS_Store
+
+# Docs (not needed at runtime)
+docs/
+dashboard/powerbi_guide.md
+
+# Test files (not needed at runtime)
+tests/
+
+# ML model training data (model artifact already copied)
+data/processed/transactions_clean.parquet
+data/processed/transactions_pseudonymized.parquet
+data/processed/token_map.parquet
