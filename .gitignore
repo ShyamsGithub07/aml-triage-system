@@ -11,9 +11,9 @@ venv/
 *.egg-info/
 
 # Data files (too large for git)
-data/raw/*.csv
-data/raw/*.parquet
+data/raw/
 data/processed/*.parquet
+data/processed/*.csv
 
 # ML model artifacts
 ml/models/*.pkl
